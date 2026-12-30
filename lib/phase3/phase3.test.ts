@@ -13,6 +13,25 @@ import { HttpPhase3Client } from "./http-client.ts";
 import { MockPhase3Client, mockHarborClaims } from "./mock-client.ts";
 import { Phase3Error, type PostRecord } from "./types.ts";
 
+test("registration carries both confirmation states and rejects malformed responses and failures", async () => {
+  const originalFetch = globalThis.fetch;
+  const client = new HttpPhase3Client("http://localhost:4000");
+  try {
+    for (const required of [true, false]) {
+      globalThis.fetch = async () => Response.json({ emailConfirmationRequired: required }, { status: 201 });
+      assert.deepEqual(await client.register("synthetic@example.test", "Example-password-42!", "Synthetic"), { emailConfirmationRequired: required });
+    }
+    for (const payload of [{}, { emailConfirmationRequired: "false" }, null]) {
+      globalThis.fetch = async () => Response.json(payload, { status: 201 });
+      await assert.rejects(client.register("synthetic@example.test", "Example-password-42!", "Synthetic"), (error: unknown) => error instanceof Phase3Error && error.code === "unavailable");
+    }
+    globalThis.fetch = async () => Response.json({ message: "Registration unavailable" }, { status: 503 });
+    await assert.rejects(client.register("synthetic@example.test", "Example-password-42!", "Synthetic"), (error: unknown) => error instanceof Phase3Error && error.message === "Registration unavailable");
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
 test("protected detail removes Adults 21+ from the effective audience set", () => {
   assert.deepEqual(
     resolveEffectiveAudiences(["adults", "retailers", "adults"], true),

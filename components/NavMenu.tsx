@@ -6,6 +6,7 @@ import { useEffect, useRef, useState } from "react";
 import { useAuth } from "@/components/auth/AuthProvider";
 import { NotificationBell } from "@/components/M4Notifications";
 import { showPublicSettings } from "@/lib/m4/navigation";
+import { canCreatePromotion, getPhase3Client } from "@/lib/phase3";
 
 const links = [
   { href: "/", label: "Home", match: (p: string) => p === "/" },
@@ -20,10 +21,27 @@ export function NavMenu() {
   const [open, setOpen] = useState(false);
   const [signingOut, setSigningOut] = useState(false);
   const [signOutError, setSignOutError] = useState("");
+  const [canCreate, setCanCreate] = useState(false);
   const toggleRef = useRef<HTMLButtonElement>(null);
   const pathname = usePathname();
   const router = useRouter();
   const { status, isAdmin, logout } = useAuth();
+
+  useEffect(() => {
+    if (status !== "authenticated") {
+      const reset = window.setTimeout(() => setCanCreate(false), 0);
+      return () => window.clearTimeout(reset);
+    }
+    let cancelled = false;
+    void getPhase3Client().getSession()
+      .then((claims) => {
+        if (!cancelled) setCanCreate(canCreatePromotion(claims));
+      })
+      .catch(() => {
+        if (!cancelled) setCanCreate(false);
+      });
+    return () => { cancelled = true; };
+  }, [status]);
 
   async function signOut() {
     setSigningOut(true); setSignOutError("");
@@ -70,6 +88,9 @@ export function NavMenu() {
             {link.label}
           </Link>
         ))}
+        {status === "authenticated" && canCreate && (
+          <Link aria-current={pathname.startsWith("/create") ? "page" : undefined} href="/create">Create</Link>
+        )}
         {status === "unauthenticated" && <Link aria-current={pathname === "/login" || pathname.startsWith("/auth/") ? "page" : undefined} href="/login">Sign in</Link>}
         {status === "authenticated" && <NotificationBell />}
         {showPublicSettings(status, isAdmin) && <Link aria-current={pathname.startsWith("/saved") ? "page" : undefined} href="/saved">Saved</Link>}

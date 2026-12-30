@@ -3,7 +3,7 @@
 import Image from "next/image";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useAuth } from "@/components/auth/AuthProvider";
 
 const navigation = [
@@ -24,7 +24,22 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
   const [isOpen, setIsOpen] = useState(false);
   const [signingOut, setSigningOut] = useState(false);
   const [signOutError, setSignOutError] = useState("");
+  const toggleRef = useRef<HTMLButtonElement>(null);
+  const closeRef = useRef<HTMLButtonElement>(null);
   const displayName = user?.profile?.displayName ?? "BRIDGE User";
+
+  useEffect(() => {
+    if (!isOpen) return;
+    closeRef.current?.focus();
+    const closeOnEscape = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        setIsOpen(false);
+        toggleRef.current?.focus();
+      }
+    };
+    window.addEventListener("keydown", closeOnEscape);
+    return () => window.removeEventListener("keydown", closeOnEscape);
+  }, [isOpen]);
 
   async function signOut() {
     if (signingOut) return;
@@ -41,13 +56,13 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
   }
 
   return <div className="admin-shell">
-    <button aria-label="Open navigation" className="admin-sidebar-toggle" onClick={() => setIsOpen(true)} type="button">☰</button>
+    <button aria-controls="admin-sidebar" aria-expanded={isOpen} aria-label="Open navigation" className="admin-sidebar-toggle" onClick={() => setIsOpen(true)} ref={toggleRef} type="button">☰</button>
     {isOpen && <button aria-label="Close navigation" className="admin-sidebar-backdrop" onClick={() => setIsOpen(false)} type="button" />}
-    <aside className={`admin-sidebar${isOpen ? " admin-sidebar--open" : ""}`}>
+    <aside className={`admin-sidebar${isOpen ? " admin-sidebar--open" : ""}`} id="admin-sidebar">
       <div className="admin-sidebar-brand">
         <Image alt="" height={36} src="/bridge-mark.svg" width={58} />
         <div><strong>BRIDGE</strong><span>Admin Portal</span></div>
-        <button aria-label="Close navigation" className="admin-sidebar-close" onClick={() => setIsOpen(false)} type="button">×</button>
+        <button aria-label="Close navigation" className="admin-sidebar-close" onClick={() => { setIsOpen(false); toggleRef.current?.focus(); }} ref={closeRef} type="button">×</button>
       </div>
       <nav aria-label="Admin navigation" className="admin-sidebar-nav">
         <p>WORKSPACE</p>

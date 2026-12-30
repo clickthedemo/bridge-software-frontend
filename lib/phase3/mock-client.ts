@@ -182,6 +182,7 @@ export class MockPhase3Client implements Phase3Client {
 
   async register() {
     this.maybeFail();
+    return { emailConfirmationRequired: false };
   }
 
   async login(): Promise<CurrentUserResponse> {

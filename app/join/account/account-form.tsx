@@ -17,7 +17,7 @@ export function AccountForm() {
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
   const [busy, setBusy] = useState(false);
-  const [complete, setComplete] = useState(false);
+  const [complete, setComplete] = useState<{ emailConfirmationRequired: boolean } | null>(null);
   const [error, setError] = useState("");
 
   async function submit(event: FormEvent<HTMLFormElement>) {
@@ -26,7 +26,7 @@ export function AccountForm() {
     if (password !== confirmPassword) return setError("Enter the same password in both fields.");
     if (password.length < 12 || !/[a-z]/.test(password) || !/[A-Z]/.test(password) || !/\d/.test(password) || !/[^A-Za-z0-9]/.test(password)) return setError("Use at least 12 characters with uppercase, lowercase, a number, and a special character.");
     setBusy(true);
-    try { await client.register(email.trim(), password, displayName.trim()); setComplete(true); }
+    try { setComplete(await client.register(email.trim(), password, displayName.trim())); }
     catch (caught) {
       setError(caught instanceof Error ? caught.message : "Your account could not be created. Please try again.");
     } finally { setBusy(false); }
@@ -34,8 +34,8 @@ export function AccountForm() {
 
   if (complete) return (
     <section className="auth-card">
-      <p className="eyebrow">{live ? "Check your inbox" : "Preview complete"}</p><h2>{live ? "Confirm your email." : "Explore organization setup."}</h2>
-      {live ? <><p className="lede">Check <strong>{email}</strong> for a confirmation link. Open it before signing in.</p><p className="boundary-note">After confirmation, sign in and continue setting up your Bridge profile.</p></> : <p className="boundary-note">This was a preview. No account was created and no confirmation email was sent.</p>}
+      <p className="eyebrow">{live ? (complete.emailConfirmationRequired ? "Email confirmation required" : "Account created") : "Preview complete"}</p><h2>{live ? (complete.emailConfirmationRequired ? "Confirm your email." : "Your account is ready.") : "Explore organization setup."}</h2>
+      {live ? (complete.emailConfirmationRequired ? <><p className="lede">Check <strong>{email}</strong> for a confirmation link. Open it before signing in.</p><p className="boundary-note">After confirmation, sign in and continue setting up your Bridge profile.</p></> : <p className="boundary-note">Sign in to continue setting up your Bridge profile.</p>) : <p className="boundary-note">This was a preview. No account was created and no confirmation email was sent.</p>}
       <Link className="button primary" href={signInPath}>Continue to sign in</Link>
     </section>
   );

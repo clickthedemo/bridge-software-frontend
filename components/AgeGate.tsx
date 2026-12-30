@@ -32,6 +32,7 @@ export function AgeGate({ children }: Readonly<{ children: ReactNode }>) {
   const confirmRef = useRef<HTMLButtonElement>(null);
   const leaveRef = useRef<HTMLButtonElement>(null);
   const confirmedRef = useRef(false);
+  const [storageError, setStorageError] = useState("");
   const isLocked = state !== "allowed";
 
   useEffect(() => {
@@ -85,9 +86,12 @@ export function AgeGate({ children }: Readonly<{ children: ReactNode }>) {
         AGE_GATE_STORAGE_KEY,
         AGE_GATE_CONFIRMED_VALUE,
       );
+      setStorageError("");
     } catch {
-      // Storage can be unavailable in private or hardened browsing contexts.
-      // The current page may still open after an explicit confirmation.
+      setStorageError(
+        "This browser could not save confirmation. Please allow site storage and try again.",
+      );
+      return;
     }
     document.documentElement.dataset.ageVerified = "true";
     setState("allowed");
@@ -201,6 +205,11 @@ export function AgeGate({ children }: Readonly<{ children: ReactNode }>) {
                   Your confirmation is saved on this device. Bridge does not
                   collect a birth date in this review build.
                 </p>
+                {storageError && (
+                  <p className="form-error" role="alert">
+                    {storageError}
+                  </p>
+                )}
               </>
             )}
           </div>

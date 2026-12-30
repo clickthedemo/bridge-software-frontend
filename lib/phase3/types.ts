@@ -171,7 +171,7 @@ export type Phase3Client = {
   getOrganization(organizationId: string): Promise<{ organization: OrganizationRecord }>;
   createOrganization(input: OrganizationInput): Promise<{ organization: OrganizationRecord }>;
   updateOrganization(organizationId: string, input: Partial<OrganizationInput>): Promise<{ organization: OrganizationRecord }>;
-  register(email: string, password: string, displayName: string): Promise<void>;
+  register(email: string, password: string, displayName: string): Promise<{ emailConfirmationRequired: boolean }>;
   login(email: string, password: string): Promise<CurrentUserResponse>;
   logout(): Promise<void>;
   getCurrentUser(): Promise<CurrentUserResponse>;

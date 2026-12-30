@@ -85,10 +85,14 @@ export class HttpPhase3Client implements Phase3Client {
   }
 
   async register(email: string, password: string, displayName: string) {
-    await this.request<unknown>(this.endpointPath.register, {
+    const result = await this.request<unknown>(this.endpointPath.register, {
       method: "POST",
       body: JSON.stringify({ email, password, displayName }),
     });
+    if (!result || typeof result !== "object" || typeof (result as Record<string, unknown>).emailConfirmationRequired !== "boolean") {
+      throw new Phase3Error("unavailable", "The registration response could not be confirmed. Try signing in or request a confirmation email.");
+    }
+    return { emailConfirmationRequired: (result as { emailConfirmationRequired: boolean }).emailConfirmationRequired };
   }
 
   listOrganizations() {
