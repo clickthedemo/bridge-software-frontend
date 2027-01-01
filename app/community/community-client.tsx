@@ -90,7 +90,7 @@ function firstLine(message: string): string {
   return head.trim().slice(0, 72) || "Your promotion";
 }
 
-export function CommunityClient() { return <><p className="boundary-note">{isPhase3LiveApi() ? "Illustrative community preview · live posts are unavailable until a backend posts contract is approved" : "Preview mode · illustrative news and promotions"}</p><PreviewCommunityClient /></>; }
+export function CommunityClient() { return <><p className="boundary-note">{isPhase3LiveApi() ? "Review build · sample news and promotions; published member posts are labeled as yours" : "Preview mode · illustrative news and promotions"}</p><PreviewCommunityClient /></>; }
 function PreviewCommunityClient() {
   const [layout, setLayout] = useState<"grid" | "aligned" | "classic">("grid");
   const [category, setCategory] = useState("All");
