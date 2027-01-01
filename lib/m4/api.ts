@@ -43,6 +43,17 @@ export type ContactRouting = { salesRepresentative: { membershipId: string; user
 export type ContactRoutingCandidates = { salesRepresentatives: NonNullable<ContactRouting["salesRepresentative"]>[]; bridgeAdmin: ContactRouting["bridgeAdmin"] };
 export type ContactRoutingInput = { salesRepresentativeMembershipId: string | null; bridgeAdminUserId: string | null };
 
+async function businessContact(organizationId: string, businessId: string, init?: RequestInit) {
+  const result = await request<{ contact: PrivateBusinessContact }>(
+    `/api/v1/organizations/${encodeURIComponent(organizationId)}/businesses/${encodeURIComponent(businessId)}/contact`,
+    init,
+  );
+  if (!result?.contact?.businessId || result.contact.businessId !== businessId) {
+    throw new M4ApiError(502, "INVALID_RESPONSE", "The contact did not match the selected business.");
+  }
+  return result;
+}
+
 export const m4Api = {
   async contactRoutingCandidates(organizationId: string): Promise<ContactRoutingCandidates> { const root = object(object(await request(`/api/v1/organizations/${encodeURIComponent(organizationId)}/directory-profile/contact-routing/candidates`)).candidates); if (!Array.isArray(root.salesRepresentatives)) throw new M4ApiError(502, "INVALID_RESPONSE", "Available contacts could not be loaded."); const bridgeAdmin = parseRouting({ routing: { salesRepresentative: null, bridgeAdmin: root.bridgeAdmin } }).bridgeAdmin; return { salesRepresentatives: root.salesRepresentatives.map(value => { const contact = parseRouting({ routing: { salesRepresentative: value, bridgeAdmin: null } }).salesRepresentative; if (!contact) throw new M4ApiError(502, "INVALID_RESPONSE", "Available contacts could not be loaded."); return contact; }), bridgeAdmin }; },
   async getContactRouting(organizationId: string) { return parseRouting(await request(`/api/v1/organizations/${encodeURIComponent(organizationId)}/directory-profile/contact-routing`)); },
@@ -68,8 +79,13 @@ export const m4Api = {
     return { businessId, einLastFour: value.einLastFour as string | null, status: value.status as string, reviewNote: value.reviewNote as string | null };
   },
   putBusinessEin(organizationId: string, businessId: string, ein: string) { return request<{ businessId: string; einLastFour: string }>(`/api/v1/organizations/${encodeURIComponent(organizationId)}/businesses/${encodeURIComponent(businessId)}/ein`, { method: "PUT", body: JSON.stringify({ ein }) }); },
-  putBusinessContact(organizationId: string, businessId: string, input: { email: string; phone: string }) { return request<{ contact: { businessId: string; email: string; phone: string } }>(`/api/v1/organizations/${encodeURIComponent(organizationId)}/businesses/${encodeURIComponent(businessId)}/contact`, { method: "PUT", body: JSON.stringify({ email: input.email.trim().toLowerCase(), phone: input.phone.trim() }) }); },
-  getBusinessContact(organizationId: string, businessId: string) { return request<{ contact: PrivateBusinessContact }>(`/api/v1/organizations/${encodeURIComponent(organizationId)}/businesses/${encodeURIComponent(businessId)}/contact`); },
+  putBusinessContact(organizationId: string, businessId: string, input: { email: string; phone: string }) {
+    return businessContact(organizationId, businessId, {
+      method: "PUT",
+      body: JSON.stringify({ email: input.email.trim().toLowerCase(), phone: input.phone.trim() }),
+    });
+  },
+  getBusinessContact(organizationId: string, businessId: string) { return businessContact(organizationId, businessId); },
   putPrimaryLocation(organizationId: string, input: PrimaryLocationInput) { return request<{ location: PrimaryLocation }>(`/api/v1/organizations/${encodeURIComponent(organizationId)}/primary-location`, { method: "PUT", body: JSON.stringify(input) }); },
   getPrimaryLocation(organizationId: string) { return request<{ location: PrimaryLocation | null }>(`/api/v1/organizations/${encodeURIComponent(organizationId)}/primary-location`); },
   getBusinessLicense(organizationId: string, businessId: string) { return request<{ license: BusinessLicense | null }>(`/api/v1/organizations/${encodeURIComponent(organizationId)}/businesses/${encodeURIComponent(businessId)}/license`); },

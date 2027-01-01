@@ -1,3 +1,4 @@
+import { fulfillSession } from "./session-fixture.mjs";
 import { expect, test } from "@playwright/test";
 import { mkdir } from "node:fs/promises";
 
@@ -32,6 +33,7 @@ async function setup(page, handler, role = "owner", accountType = "standard", pl
   });
   await page.route("https://bridge-api.example.test/**", async (route) => {
     const url = new URL(route.request().url());
+    if (url.pathname === "/api/v1/session") return fulfillSession(route, identity(role, accountType, platformRoles));
     if (url.pathname === "/api/v1/auth/me") {
       await new Promise((resolve) => setTimeout(resolve, 250));
       return route.fulfill({ json: identity(role, accountType, platformRoles) });
@@ -113,11 +115,11 @@ test("owner can enter EIN, private contact and address that submission requires"
   let missing = ["private_email", "private_phone", "ein_verification", "business_address"];
   const errors = await setup(page, async (route, url) => {
     const method = route.request().method();
-    if (url.pathname.endsWith("/businesses")) return route.fulfill({ json: { businesses: [{ id: business, organizationId: org1, legalName: "Example Brand LLC", dbaName: "Example Brand", websiteUrl: "https://example.test", employeeCount: 12, status: "active" }] } });
+    if (url.pathname.endsWith("/businesses")) return route.fulfill({ json: { businesses: [{ id: business, organizationId: url.pathname.split("/")[4], legalName: "Example Brand LLC", dbaName: "Example Brand", websiteUrl: "https://example.test", employeeCount: 12, status: "active" }] } });
     if (url.pathname.endsWith("/submission-readiness")) return route.fulfill({ json: { ready: missing.length === 0, missingFields: missing } });
     if (url.pathname.endsWith("/ein/status")) return route.fulfill({ json: { businessId: url.pathname.split("/").at(-3), einLastFour: savedEin ? "6789" : null, status: savedEin ? "pending" : "not_submitted", reviewNote: null } });
     if (url.pathname.endsWith("/license")) return route.fulfill({ json: { license: null } });
-    if (url.pathname.endsWith("/directory-profile")) return route.fulfill({ json: { profile: { ...profile, status: "draft", hasPublishedVersion: false } } });
+    if (url.pathname.endsWith("/directory-profile")) return route.fulfill({ json: { profile: { ...profile, organizationId: url.pathname.split("/")[4], status: "draft", hasPublishedVersion: false } } });
     if (method === "GET" && url.pathname.endsWith(`/businesses/${business}/contact`)) { const contact = url.pathname.includes(`/organizations/${org1}/`) ? savedContact : null; return route.fulfill({ json: { contact: { businessId: business, email: contact?.email ?? null, phone: contact?.phone ?? null, updatedAt: "2026-10-21T10:00:00Z" } } }); }
     if (method === "GET" && url.pathname.endsWith("/primary-location")) return route.fulfill({ json: { location: url.pathname.includes(`/organizations/${org1}/`) ? savedLocation : null } });
     if (method === "PUT" && url.pathname.endsWith(`/businesses/${business}/ein`)) { savedEin = true; writes.push([url.pathname, route.request().postDataJSON()]); return route.fulfill({ json: { businessId: business, einLastFour: "6789" } }); }
@@ -272,7 +274,7 @@ test("sales-rep page managers use assigned links without loading an organization
 for (const hasBusiness of [false, true]) {
   test(`page manager waits for owner profile setup with business=${hasBusiness}`, async ({ page }) => {
     await setup(page, async (route, url) => {
-      if (url.pathname.endsWith("/businesses")) return route.fulfill({ json: { businesses: hasBusiness ? [{ id: business, legalName: "Example Brand LLC", status: "active" }] : [] } });
+      if (url.pathname.endsWith("/businesses")) return route.fulfill({ json: { businesses: hasBusiness ? [{ id: business, organizationId: org1, legalName: "Example Brand LLC", status: "active" }] : [] } });
       if (url.pathname.endsWith("/directory-profile")) return route.fulfill({ status: 404, json: { error: "NOT_FOUND" } });
       return false;
     }, "page_manager");
@@ -397,7 +399,7 @@ test("business selection loads B protected fields before saving B", async ({ pag
     if (url.pathname.endsWith("/submission-readiness")) return route.fulfill({ json: { ready: true, missingFields: [] } });
     if (url.pathname.endsWith("/ein/status")) return route.fulfill({ json: { businessId: url.pathname.split("/").at(-3), einLastFour: null, status: "not_submitted", reviewNote: null } });
     if (url.pathname.endsWith("/license")) return route.fulfill({ json: { license: null } });
-    if (url.pathname.endsWith("/contact")) return route.fulfill({ json: { contact: { email: null, phone: null } } });
+    if (url.pathname.endsWith("/contact")) return route.fulfill({ json: { contact: { businessId: url.pathname.split("/").at(-2), email: null, phone: null } } });
     if (url.pathname.endsWith("/primary-location")) return route.fulfill({ json: { location: null } });
     return false;
   });
@@ -419,6 +421,7 @@ test("business selection loads B protected fields before saving B", async ({ pag
 
 test("choosing the fallback business on a fresh profile keeps contact saves enabled", async ({ page }) => {
   const writes = [];
+  let contactReads = 0;
   await setup(page, async (route, url) => {
     if (url.pathname.endsWith("/businesses")) return route.fulfill({ json: { businesses: [{ id: business, organizationId: org1, legalName: "A", websiteUrl: "https://a.example.test", employeeCount: 5 }] } });
     if (url.pathname.endsWith("/directory-profile")) return route.fulfill({ status: 404, json: { error: "NOT_FOUND" } });
@@ -428,7 +431,8 @@ test("choosing the fallback business on a fresh profile keeps contact saves enab
     if (url.pathname.endsWith("/primary-location")) return route.fulfill({ json: { location: null } });
     if (url.pathname.endsWith("/contact")) {
       if (route.request().method() === "PUT") writes.push({ path: url.pathname, ...route.request().postDataJSON() });
-      return route.fulfill({ json: { contact: { email: "a@example.test", phone: "555-010-1000" } } });
+      else contactReads++;
+      return route.fulfill({ json: { contact: { businessId: business, email: "a@example.test", phone: "555-010-1000" } } });
     }
     return false;
   });
@@ -442,6 +446,84 @@ test("choosing the fallback business on a fresh profile keeps contact saves enab
   await save.click();
   await expect(page.getByText("Private business contact saved.", { exact: true })).toBeVisible();
   expect(writes).toEqual([{ path: `/api/v1/organizations/${org1}/businesses/${business}/contact`, email: "a@example.test", phone: "555-010-1000" }]);
+  const email = page.getByLabel("Business email (required; not published)", { exact: true });
+  const select = page.getByRole("combobox", { name: "Business (required)", exact: true });
+  await email.fill("edited@example.test");
+  await select.selectOption("");
+  await select.selectOption(business);
+  await expect(email).toHaveValue("edited@example.test");
+  await expect(page.getByLabel("Business phone (required; not published)", { exact: true })).toHaveValue("555-010-1000");
+  expect(contactReads).toBe(1);
+  expect(writes).toHaveLength(1);
+});
+
+test("a mismatched organization in the business list blocks private reads and saves", async ({ page }) => {
+  const unexpected = [];
+  await setup(page, async (route, url) => {
+    if (url.pathname.endsWith("/businesses")) {
+      return route.fulfill({ json: { businesses: [{ id: business, organizationId: org2, legalName: "Other business", status: "active" }] } });
+    }
+    if (url.pathname.endsWith("/directory-profile")) return route.fulfill({ json: { profile: { ...profile, status: "draft" } } });
+    if (url.pathname.endsWith("/submission-readiness")) return route.fulfill({ json: { ready: false, missingFields: [] } });
+    unexpected.push(url.pathname);
+    return false;
+  });
+  await openPage(page, "/my-profile");
+  await expect(page.getByText("The business list does not match the selected organization.", { exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Save private contact", exact: true })).toHaveCount(0);
+  await expect(page.getByText("Other business", { exact: true })).toHaveCount(0);
+  expect(unexpected).toEqual([]);
+});
+
+test("business changes clear private fields and a late read cannot cross organizations", async ({ page }) => {
+  const second = "77777777-7777-4777-8777-777777777777";
+  const writes = [];
+  let release;
+  const delayed = new Promise((resolve) => { release = resolve; });
+  const errors = await setup(page, async (route, url) => {
+    const organizationId = url.pathname.split("/")[4];
+    const id = url.pathname.split("/")[6];
+    if (url.pathname.endsWith("/businesses")) {
+      const ids = organizationId === org1 ? [business, second] : [business];
+      return route.fulfill({ json: { businesses: ids.map((id) => ({ id, organizationId, legalName: id, status: "active" })) } });
+    }
+    if (url.pathname.endsWith("/directory-profile")) return route.fulfill({ json: { profile: { ...profile, organizationId, status: "draft", logoUrl: null } } });
+    if (url.pathname.endsWith("/submission-readiness")) return route.fulfill({ json: { ready: false, missingFields: [] } });
+    if (url.pathname.endsWith("/ein/status")) return route.fulfill({ json: { businessId: id, einLastFour: null, status: "not_submitted", reviewNote: null } });
+    if (url.pathname.endsWith("/license")) return route.fulfill({ json: { license: null } });
+    if (url.pathname.endsWith("/primary-location")) return route.fulfill({ json: { location: null } });
+    if (!url.pathname.endsWith("/contact")) return false;
+    if (id === second) await delayed;
+    const contact = organizationId === org2
+      ? { email: "new@example.test", phone: "555-010-2222" }
+      : { email: id === second ? "late@example.test" : "first@example.test", phone: "555-010-1111" };
+    if (route.request().method() === "PUT") writes.push({ path: url.pathname, ...route.request().postDataJSON() });
+    return route.fulfill({ json: { contact: { businessId: id, ...contact } } });
+  });
+  await openPage(page, "/my-profile");
+  const email = page.getByLabel("Business email (required; not published)", { exact: true });
+  const phone = page.getByLabel("Business phone (required; not published)", { exact: true });
+  const save = page.getByRole("button", { name: "Save private contact", exact: true });
+  await expect(email).toHaveValue("first@example.test");
+  await email.fill("unsaved@example.test");
+  const requested = page.waitForRequest("**/" + second + "/contact");
+  await page.getByRole("combobox", { name: "Business (required)", exact: true }).selectOption(second);
+  await requested;
+  await expect(email).toHaveValue("");
+  await expect(phone).toHaveValue("");
+  await expect(save).toBeDisabled();
+  await page.getByRole("combobox", { name: "Organization (required)", exact: true }).selectOption(org2);
+  await expect(email).toHaveValue("new@example.test");
+  const response = page.waitForResponse("**/" + second + "/contact");
+  release();
+  await (await response).finished();
+  await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+  await expect(email).toHaveValue("new@example.test");
+  await expect(phone).toHaveValue("555-010-2222");
+  await save.click();
+  await expect(page.getByText("Private business contact saved.", { exact: true })).toBeVisible();
+  expect(writes).toEqual([{ path: `/api/v1/organizations/${org2}/businesses/${business}/contact`, email: "new@example.test", phone: "555-010-2222" }]);
+  expect(errors).toEqual([]);
 });
 
 test("organization change clears a selected logo and scoped business fields", async ({ page }) => {
@@ -454,7 +536,7 @@ test("organization change clears a selected logo and scoped business fields", as
     if (url.pathname.endsWith("/ein/status")) return route.fulfill({ json: { businessId: url.pathname.split("/").at(-3), einLastFour: null, status: "not_submitted", reviewNote: null } });
     if (url.pathname.endsWith("/license")) return route.fulfill({ json: { license: null } });
     if (url.pathname.endsWith("/primary-location")) return route.fulfill({ json: { location: null } });
-    if (url.pathname.endsWith("/contact")) return route.fulfill({ json: { contact: { email: organizationId === org1 ? "one@example.test" : "two@example.test", phone: "555-010-1000" } } });
+    if (url.pathname.endsWith("/contact")) return route.fulfill({ json: { contact: { businessId: business, email: organizationId === org1 ? "one@example.test" : "two@example.test", phone: "555-010-1000" } } });
     return false;
   });
   await openPage(page, "/my-profile");
@@ -556,7 +638,7 @@ for (const failure of ["initial", "organization switch"]) {
       if (url.pathname.endsWith("/submission-readiness")) return route.fulfill({ json: { ready: true, missingFields: [] } });
       if (url.pathname.endsWith("/ein/status")) return route.fulfill({ json: { businessId: url.pathname.split("/").at(-3), einLastFour: null, status: "not_submitted", reviewNote: null } });
     if (url.pathname.endsWith("/license")) return route.fulfill({ json: { license: null } });
-      if (url.pathname.endsWith("/contact")) return route.fulfill({ json: { contact: { email: "owner@example.test", phone: "555-010-1000" } } });
+      if (url.pathname.endsWith("/contact")) return route.fulfill({ json: { contact: { businessId: business, email: "owner@example.test", phone: "555-010-1000" } } });
       if (url.pathname.endsWith("/primary-location")) return route.fulfill({ json: { location: null } });
       return false;
     });

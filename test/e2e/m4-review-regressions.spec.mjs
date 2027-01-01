@@ -1,3 +1,4 @@
+import { fulfillSession } from "./session-fixture.mjs";
 import { expect, test } from "@playwright/test";
 
 const orgA = "22222222-2222-4222-8222-222222222222";
@@ -15,12 +16,17 @@ function identity(role, admin) {
   return { user: { id: "11111111-1111-4111-8111-111111111111", email: "owner@example.test", accountType: "standard", platformRoles: admin ? ["admin"] : [], profile: { displayName: "Example Owner", phone: null } }, memberships: [orgA, orgB].map((organizationId, index) => ({ organizationId, organizationName: index ? "Second organization" : "First organization", organizationType: "brand", role, status: "active" })) };
 }
 async function setup(page, handler, { role = "owner", admin = false, getIdentity = () => identity(role, admin), notifications = [] } = {}) {
+  let currentIdentity;
   const errors = []; pageFailures.set(page, errors);
   page.on("pageerror", (error) => errors.push(error.message));
   await page.addInitScript(() => { localStorage.setItem("bridge-age-confirmed-v1", "confirmed"); });
   await page.route("https://bridge-api.example.test/**", async (route) => {
     const url = new URL(route.request().url());
-    if (url.pathname === "/api/v1/auth/me") return route.fulfill({ json: await getIdentity() });
+    if (url.pathname === "/api/v1/session") return fulfillSession(route, currentIdentity);
+    if (url.pathname === "/api/v1/auth/me") {
+      currentIdentity = await getIdentity();
+      return route.fulfill({ json: currentIdentity });
+    }
     if (url.pathname === "/api/v1/notifications") return route.fulfill({ json: { notifications, pageInfo: { limit: 50, offset: 0, hasMore: false } } });
     if (await handler(route, url) !== false) return;
     errors.push(`Unexpected fixture route: ${route.request().method()} ${url.pathname}`);
@@ -40,7 +46,7 @@ async function editorRoute(route, url, current = profile) {
   if (url.pathname.endsWith("/submission-readiness")) return route.fulfill({ json: { ready: true, missingFields: [] } });
   if (url.pathname.endsWith("/ein/status")) return route.fulfill({ json: { businessId, einLastFour: null, status: "not_submitted", reviewNote: null } });
   if (url.pathname.endsWith("/license")) return route.fulfill({ json: { license: null } });
-  if (url.pathname.endsWith("/contact")) return route.fulfill({ json: { contact: { businessId, email: null, phone: null, updatedAt: stamp } } });
+  if (url.pathname.endsWith("/contact")) return route.fulfill({ json: { contact: { businessId: url.pathname.split("/").at(-2), email: null, phone: null, updatedAt: stamp } } });
   if (url.pathname.endsWith("/primary-location")) return route.fulfill({ json: { location: null } });
   if (url.pathname.endsWith("/directory-profile")) return route.fulfill({ json: { profile: current } });
   return false;
@@ -483,7 +489,7 @@ for (const ownOrganization of [true, false]) {
     await openPage(page, "/profile/evergreen"); await started.promise;
     await expect(page.getByRole("heading", { name: "Evergreen", exact: true })).toBeVisible();
     await expect(page.getByRole("status").filter({ hasText: "Checking profile actions" })).toBeVisible();
-    const actions = [page.getByRole("button", { name: "Save profile", exact: true }), page.getByRole("button", { name: "Report this profile", exact: true }), page.getByRole("heading", { name: "Contact Evergreen", exact: true })];
+    const actions = [page.getByRole("button", { name: "Save profile", exact: true }), page.getByRole("button", { name: "Report this profile: Evergreen", exact: true }), page.getByRole("heading", { name: "Contact Evergreen", exact: true })];
     for (const action of actions) await expect(action).toHaveCount(0);
     const response = page.waitForResponse((r) => r.url().endsWith("/evergreen/action-context"));
     release.resolve(); await (await response).finished();
@@ -562,7 +568,7 @@ test("verified EIN confirmation prevents duplicate writes and locks business sel
   const dialog = page.getByRole("dialog", { name: "Replace verified EIN?" });
   await expect(page.getByRole("combobox", { name: "Organization (required)", exact: true })).toBeDisabled();
   await dialog.getByRole("button", { name: "Save and request verification", exact: true }).evaluate((button) => { button.click(); button.click(); });
-  await expect(page.getByRole("button", { name: "Saving�", exact: true })).toBeDisabled();
+  await expect(page.getByRole("button", { name: "Saving…", exact: true })).toBeDisabled();
   expect(writes).toBe(1); release.resolve();
   await expect(page.getByText(/Status: EIN ending 6789 saved, waiting for Bridge to verify/)).toBeVisible();
   expect(writes).toBe(1);
@@ -615,12 +621,12 @@ for (const failureKind of ["unavailable", "malformed"]) {
     await openPage(page, "/profile/evergreen");
     await expect(page.getByRole("main").getByRole("alert")).toHaveText("Profile actions could not be checked. Please try again.");
     await expect(page.getByRole("button", { name: "Save profile", exact: true })).toHaveCount(0);
-    await expect(page.getByRole("button", { name: "Report this profile", exact: true })).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "Report this profile: Evergreen", exact: true })).toHaveCount(0);
     await expect(page.getByRole("heading", { name: "Contact Evergreen", exact: true })).toHaveCount(0);
     recovered = true;
     await page.getByRole("button", { name: "Retry profile actions", exact: true }).click();
     await expect(page.getByRole("button", { name: "Save profile", exact: true })).toBeVisible();
-    await expect(page.getByRole("button", { name: "Report this profile", exact: true })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Report this profile: Evergreen", exact: true })).toBeVisible();
     await expect(page.getByRole("heading", { name: "Contact Evergreen", exact: true })).toBeVisible();
     await expect(page.getByRole("main").getByRole("alert")).toHaveCount(0);
   });

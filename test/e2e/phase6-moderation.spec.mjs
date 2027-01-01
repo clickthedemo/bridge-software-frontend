@@ -1,3 +1,4 @@
+import { fulfillSession } from "./session-fixture.mjs";
 import { mkdir } from "node:fs/promises";
 import { expect, test } from "@playwright/test";
 
@@ -17,6 +18,7 @@ async function setup(page, state, handler) {
   await page.addInitScript(() => localStorage.setItem("bridge-age-confirmed-v1", "confirmed"));
   await page.route("https://bridge-api.example.test/**", async (route) => {
     const url = new URL(route.request().url());
+    if (url.pathname === "/api/v1/session") return fulfillSession(route, state.me);
     if (url.pathname === "/api/v1/auth/me") return state.me ? route.fulfill({ json: state.me }) : route.fulfill({ status: 401, json: { error: "UNAUTHORIZED", message: "Sign in" } });
     if (url.pathname === "/api/v1/notifications") return route.fulfill({ json: { notifications: [], pageInfo: { limit: 50, offset: 0, hasMore: false } } });
     if (url.pathname === "/api/v1/saved-profiles") return route.fulfill({ json: { savedProfiles: [], pageInfo: { limit: 100, offset: 0, hasMore: false } } });

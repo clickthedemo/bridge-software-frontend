@@ -1,3 +1,4 @@
+import { fulfillSession } from "./session-fixture.mjs";
 import { mkdir } from "node:fs/promises";
 import { expect, test } from "@playwright/test";
 
@@ -5,7 +6,9 @@ async function setup(page, handler) {
   await page.addInitScript(() => localStorage.setItem("bridge-age-confirmed-v1", "confirmed"));
   await page.route("https://bridge-api.example.test/**", async route => {
     const url = new URL(route.request().url());
-    if (url.pathname === "/api/v1/auth/me") return route.fulfill({json:{user:{id:"11111111-1111-4111-8111-111111111111",email:"owner@example.test",accountType:"standard",platformRoles:[],profile:{displayName:"Owner"}},memberships:[]}});
+    const owner = {user:{id:"11111111-1111-4111-8111-111111111111",email:"owner@example.test",accountType:"standard",platformRoles:[],profile:{displayName:"Owner"}},memberships:[]};
+    if (url.pathname === "/api/v1/session") return fulfillSession(route, owner);
+    if (url.pathname === "/api/v1/auth/me") return route.fulfill({ json: owner });
     if (url.pathname === "/api/v1/notifications" && url.searchParams.get("limit") === "50") return route.fulfill({json:{notifications:[],pageInfo:{limit:50,offset:0,hasMore:false}}});
     await handler(route,url);
   });

@@ -1,3 +1,4 @@
+import { fulfillSession } from "./session-fixture.mjs";
 import { expect, test } from "@playwright/test";
 
 const origin = "https://bridge-api.example.test";
@@ -35,6 +36,7 @@ async function setup(page, handler, who = identity()) {
     const url = new URL(route.request().url());
     const method = route.request().method();
     state.calls.push({ path: url.pathname, method, ...(method === "PUT" || method === "POST" ? { body: route.request().postDataJSON() } : {}) });
+    if (url.pathname === "/api/v1/session") return fulfillSession(route, who);
     if (url.pathname === "/api/v1/auth/me") return route.fulfill({ json: who });
     if (url.pathname === "/api/v1/notifications") return route.fulfill({ json: { notifications: [], pageInfo: { limit: 50, offset: 0, hasMore: false } } });
     const handled = await handler(route, url, state);

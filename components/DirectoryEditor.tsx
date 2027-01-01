@@ -93,6 +93,9 @@ function OrganizationDirectoryEditor({ selectedOrganizationId, selectedMembershi
     Promise.all([m4Api.listBusinesses(selectedOrganizationId), m4Api.getProfile(selectedOrganizationId), canSubmit ? m4Api.getProfileSubmissionReadiness(selectedOrganizationId).catch(() => null) : Promise.resolve(null)])
       .then(([items, value, readiness]) => {
         if (!active) return;
+        if (items.some((item) => item.organizationId !== selectedOrganizationId)) {
+          throw new Error("The business list does not match the selected organization.");
+        }
         setBusinesses(items); setProfile(value); setLogoLoadError("");
         if (value?.logoUrl) { const previewVersion = logoPreviewVersion.current; void m4Api.getWorkingLogo(selectedOrganizationId).then((blob) => { if (active && previewVersion === logoPreviewVersion.current) { setLogoPreview(URL.createObjectURL(blob)); setLogoPreviewName("Working revision logo"); } }).catch(() => { if (active && previewVersion === logoPreviewVersion.current) setLogoLoadError("The working logo preview could not be loaded. Try refreshing the page."); }); }
         const selectedBusiness = items.find((item) => item.id === value?.businessId) ?? items[0];
@@ -238,6 +241,24 @@ function OrganizationDirectoryEditor({ selectedOrganizationId, selectedMembershi
   const editable = !profile || editableStatuses.has(profile.status ?? "draft") || (profile.status === "approved" && preparingUpdate);
   const field = <K extends keyof DirectoryProfileInput>(key: K, value: DirectoryProfileInput[K]) => setDraft((current) => ({ ...current, [key]: value }));
 
+  function selectBusiness(businessId: string) {
+    const next = businesses.find((item) => item.id === businessId) ?? businesses[0];
+    field("businessId", businessId);
+    // A new profile already loads private details for the first business.
+    // Selecting it explicitly does not change the scope or trigger another read.
+    if (next?.id === activeBusiness?.id) return;
+
+    setBusinessWebsite(next?.websiteUrl ?? "");
+    setEmployeeCount(next?.employeeCount ? String(next.employeeCount) : "");
+    setEin(""); setPendingEin(null); setEinState(null);
+    setContactRead(""); setContactSaved(false); setContactEmail(""); setContactPhone("");
+    setAddressRead(""); setAddressSaved(false);
+    setAddress({ addressLine1: "", addressLine2: "", city: "", state: "", postalCode: "" });
+    setLicenseReadKey(""); setLicenseNumber(""); setLicenseStatus(""); setLicenseReason(null);
+    setLicenseType("adult_use"); setIssuingState(""); setExpiresOn("");
+    setPrivateError(""); setNotice(""); setError("");
+  }
+
   return <div className="form-stack">
     {pendingEin !== null && <EinReplaceConfirmation onCancel={() => setPendingEin(null)} onConfirm={() => void writeEin(pendingEin)} />}
     <section className="content-card">
@@ -259,7 +280,7 @@ function OrganizationDirectoryEditor({ selectedOrganizationId, selectedMembershi
       {!editable && profile?.status === "approved" && <div className="boundary-note"><p>Your approved profile remains public while you prepare changes. Updates require administrator review before publication.</p><button className="button secondary" onClick={() => setPreparingUpdate(true)} type="button">Prepare profile update</button></div>}
       {!editable && profile?.status !== "approved" && <p className="boundary-note">This profile cannot be edited while it is {profile?.status?.replaceAll("_", " ")}.</p>}
       <fieldset disabled={!!busy || !editable}>
-        <label>Business (required)<select required disabled={!canSubmit || pendingEin !== null} value={draft.businessId} onChange={(event) => { const businessId = event.target.value; const next = businesses.find((item) => item.id === businessId) ?? businesses[0]; setBusinessWebsite(next?.websiteUrl ?? ""); setEmployeeCount(next?.employeeCount ? String(next.employeeCount) : ""); setEin(""); setPendingEin(null); setEinState(null); setLicenseReadKey(""); setContactEmail(""); setContactPhone(""); setAddress({ addressLine1: "", addressLine2: "", city: "", state: "", postalCode: "" }); setLicenseNumber(""); setLicenseStatus(""); setLicenseReason(null); setPrivateError(""); field("businessId", businessId); }}><option value="">Choose a business</option>{businesses.map((item) => <option key={item.id} value={item.id}>{item.dbaName || item.legalName}</option>)}</select></label>
+        <label>Business (required)<select required disabled={!canSubmit || pendingEin !== null} value={draft.businessId} onChange={(event) => selectBusiness(event.target.value)}><option value="">Choose a business</option>{businesses.map((item) => <option key={item.id} value={item.id}>{item.dbaName || item.legalName}</option>)}</select></label>
         <label>Profile URL (required)<input required pattern="[a-z0-9]+(?:-[a-z0-9]+)*" value={draft.slug} onChange={(event) => field("slug", event.target.value.toLowerCase())} /></label>
         <label>Display name (required)<input required maxLength={200} value={draft.displayName} onChange={(event) => field("displayName", event.target.value)} /></label>
         <label>Business type (required; set by organization)<select disabled value={draft.businessType}><option value="brand">Brand</option><option value="retailer">Retailer</option><option value="dispensary">Dispensary</option></select></label>

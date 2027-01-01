@@ -125,6 +125,24 @@ test("assigned contact notification details use record-scoped recipient routes",
   } finally { globalThis.fetch = original; delete process.env.NEXT_PUBLIC_BRIDGE_API_BASE; }
 });
 
+test("private contact reads and saves reject missing or mismatched business IDs", { concurrency: false }, async () => {
+  const original = globalThis.fetch;
+  const base = process.env.NEXT_PUBLIC_BRIDGE_API_BASE;
+  process.env.NEXT_PUBLIC_BRIDGE_API_BASE = "https://api.example.test";
+  try {
+    for (const businessId of [undefined, "different-business"]) {
+      globalThis.fetch = async () => Response.json({ contact: { businessId, email: "other@example.test" } });
+      const mismatch = (error: unknown) => error instanceof M4ApiError && error.code === "INVALID_RESPONSE";
+      await assert.rejects(m4Api.getBusinessContact("org", "current"), mismatch);
+      await assert.rejects(m4Api.putBusinessContact("org", "current", { email: "new@example.test", phone: "555-0100" }), mismatch);
+    }
+  } finally {
+    globalThis.fetch = original;
+    if (base === undefined) delete process.env.NEXT_PUBLIC_BRIDGE_API_BASE;
+    else process.env.NEXT_PUBLIC_BRIDGE_API_BASE = base;
+  }
+});
+
 test("private contact and primary address reload through protected organization routes", { concurrency: false }, async () => {
   process.env.NEXT_PUBLIC_BRIDGE_API_BASE = "https://api.example.test";
   const original = globalThis.fetch; const calls: string[] = [];
