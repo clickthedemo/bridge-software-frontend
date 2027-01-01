@@ -10,7 +10,7 @@
 
 ## Verified deployments
 
-- [Frontend test alias](https://bridge-software-frontend.vercel.app/) served Vercel deployment `dpl_J9xd3VBXLHWKQTZJbCynqv5XSXrf`, READY at `961d3de4c43d4163e02a32bfcb2ac7f9634561f6`. The Git source was `clickthedemo/bridge-software-frontend` on `review/local-qa-2026-12-30`. The earlier logo and role tests used `69e8dcfbe6ce5927b8c5610f80d2c1e2c0dcddae`.
+- [Frontend test alias](https://bridge-software-frontend.vercel.app/) served Vercel deployment `dpl_FKGuYrYcXDjwAWKNf6saXXa7TEna`, READY at `2d58c839af2eef17fab107215510923d494f3ce0` from `clickthedemo/bridge-software-frontend`, branch `review/local-qa-2026-12-30`. It includes the mobile fix originally tested on `961d3de4c43d4163e02a32bfcb2ac7f9634561f6`. The earlier logo and role checks used `69e8dcfbe6ce5927b8c5610f80d2c1e2c0dcddae`.
 - [Backend test API](https://bridge-software-backend.onrender.com) remained live on manual Render deployment `dep-dcr4s4ec6qcc738fno8g` at `e2dac9f927bce8b5db7c6cfef17d62ab601090e0`. No backend deployment was requested or performed.
 - Both are authorized test resources despite provider labels. Database checks targeted only Supabase dev `vevfiwophiawyawmajeq`. Later documentation commits are separate from the deployed revisions.
 
@@ -22,12 +22,13 @@
 - The deployed admin denial screen passed at 320, 375, 768, 1280 and 1440px. The ordinary member reached `/unauthorized` from `/admin/users`. The admin API returned 403.
 - Default pagination passed with 41 isolated synthetic results. The SQL and service returned 20, 20 and 1. The deployed UI consumed those responses at 320px ascending and 1440px descending with the normal limit of 20 and correct cursors. Live dev had only six visible profiles, so its multi-page test used a reduced limit of 2. See the QA report for the distinction.
 - Hosted logo cleanup passed. Do not repeat deletion. The 12 older uploads are outside this QA scope. Email receipt and link workflows remain BLOCKED. Additional profile review, write restrictions and browser coverage remain open.
-- Local mobile and desktop regression tests reproduced a fresh-profile bug. Selecting the already active fallback business clears the loaded private email. The suite also needs a session fixture and updated report-button and saving-state selectors. Diagnostic edits were temporary. See the frontend matrix for exact counts.
+- The fallback business fix passed on the test alias at 320, 375 and 1440px. The effective business now retains saved and edited values on reselection. Switching businesses or organizations loaded the correct contact. Three outside-member reads returned 403 and three mismatched organization/business reads returned 404 without data. No hosted contact writes occurred. The temporary organizations, memberships and businesses were removed and verified absent.
+- All local Chromium suites passed (213 passes and one intentional skip). Regression tests include late responses, mismatched records, explicit edits and exact save payloads. The browser fixtures now answer session reads and match the actual accessible labels.
 
 ## Frontend checks and follow-up
 
 - The one-line `.auth-card h1` wrapping fix eliminated an 8px overflow measured at 320px. No CSS injection was used for the deployed retest. The earlier temporary browser check was separate.
-- Frontend integration passed 123 tests and build-info passed three. npm 11.19.0 rejected the clean install because the lockfile lacks two transitive entries. In a temporary copy with dependencies resolved separately, type checking passed and lint reported 10 warnings and zero errors. The committed lockfile is unchanged.
+- Fresh checkouts on Node 24.20.0/npm 11.19.0 and Node 22.22.0/npm 10.9.4 passed plain npm ci, type checking, 124 integration tests, three build-info tests and build. Lint produced 10 warnings and zero errors. The lockfile now includes both missing optional dependencies. Review the high-severity development-only js-yaml advisory. The production dependency audit had no findings.
 - Community's signed-out sample feed carries stale copy about the backend contract. Verify the remaining authenticated flows without contacting real accounts or sending email.
-- The backend handoff contains the four retired logo paths and local recovery details. No malware scanner or verdict gate was found in the reviewed upload flow. Format validation alone does not show malware detection.
+- The backend handoff contains the four retired logo paths and recovery details. Verification evidence scanning is specified in the integration contract. Technical confirmation remains pending and no logo-specific sign-off was located. The scanner and required verdict check are missing. See the QA report for the proposed private staging and release flow.
 - Local teardown of `bridge_logo_qa_20261231` and `bridge_logo_restore_20261231` remains BLOCKED. The expected local engine and port 54322 could not be found. No databases were deleted.
