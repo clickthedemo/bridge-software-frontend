@@ -29,6 +29,9 @@ test("onboarding requests preserve organization scope, private payloads and cook
   let readiness = { ready: false, missingFields: ["ein_verification"] };
   globalThis.fetch = async (input, init) => {
     calls.push({ path: new URL(String(input)).pathname, method: init?.method ?? "GET", credentials: init?.credentials, body: init?.body ? JSON.parse(String(init.body)) : null });
+    if (String(input).endsWith("/contact")) {
+      return Response.json({ contact: { businessId: "business/b", email: "ops@example.test", phone: "555-010-2000" } });
+    }
     return new Response(JSON.stringify(readiness), { headers: { "content-type": "application/json" } });
   };
   try {
