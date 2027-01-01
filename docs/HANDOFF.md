@@ -1,24 +1,33 @@
-# Bridge test QA handoff — 2026-12-31
+# Bridge frontend test handoff, January 1, 2027
 
-Work is paused at the user's request. Do not deploy anything during this handoff. Milestone 5 is not complete. See the backend `docs/HANDOFF.md` for the full recovery, migration, synthetic fixture and cleanup details; `docs/hosted-qa-2026-12-31.md` contains the broader QA matrix.
+## Test scope
 
-## Test targets and restrictions
+- Use only the clickthedemo repositories and review branches. Never push to or modify dillon's repositories. Preserve unrelated local work. Do not merge into main or deploy to production.
+- The user confirmed Render service `bridge-software-backend` is test-only even though its environment is labeled production; keep that setting. Vercel's public alias is also a user-confirmed test account. Supabase branch `vevfiwophiawyawmajeq` is dev; `msqxspzuykrbdkxdasle` is production and must remain untouched.
+- Use the Playwright MCP for hosted browser checks. Use only dedicated synthetic dev accounts and tracked synthetic records. No external EIN/provider calls; reads of existing verification state are allowed. Do not contact real customers.
+- No controlled email inbox is available. Real registration, confirmation, reset and invitation delivery remain BLOCKED. Do not disable confirmation or weaken authentication. The user specifically instructed not to retry or rephrase the previously auto-review-rejected contact-viewed mutation; in-app notifications and real email are separate results.
+- No credentials, tokens, database export contents or signed upload URLs belong in handoff files, scripts, reports, Git or logs.
 
-- Frontend https://bridge-software-frontend.vercel.app/ is at `69e8dcfbe6ce5927b8c5610f80d2c1e2c0dcddae`; backend https://bridge-software-backend.onrender.com is at `e2dac9f927bce8b5db7c6cfef17d62ab601090e0`. Both are user-confirmed test resources despite provider environment labels. The backend Render deployment ID is `dep-dcr4s4ec6qcc738fno8g`.
-- Dev Supabase branch is `vevfiwophiawyawmajeq`; production `msqxspzuykrbdkxdasle` must remain untouched. Use clickthedemo review branches only; never modify or push to dillon repositories. Do not merge into main. Use Playwright MCP for browser checks.
-- Skip external EIN/provider calls; existing-state reads are allowed. Use only tracked synthetic dev fixtures and accounts. Do not contact real customers. Real email receipt remains BLOCKED until a controlled inbox is available; do not weaken confirmation settings. The user explicitly said not to retry or rephrase the rejected contact-viewed mutation.
-- Preserve unrelated modified `public/build-info.json` and untracked `AGENTS.md`; do not commit them inadvertently. The QA report and this handoff are untracked. Do not include credentials, tokens, database export contents or signed upload URLs in files, screenshots, logs or Git.
+## Verified deployments
 
-## Completed and pending
+- [Frontend test alias](https://bridge-software-frontend.vercel.app/) served Vercel deployment `dpl_J9xd3VBXLHWKQTZJbCynqv5XSXrf`, READY at `961d3de4c43d4163e02a32bfcb2ac7f9634561f6`. The Git source was `clickthedemo/bridge-software-frontend` on `review/local-qa-2026-12-30`. The earlier logo and role tests used `69e8dcfbe6ce5927b8c5610f80d2c1e2c0dcddae`.
+- [Backend test API](https://bridge-software-backend.onrender.com) remained live on manual Render deployment `dep-dcr4s4ec6qcc738fno8g` at `e2dac9f927bce8b5db7c6cfef17d62ab601090e0`. No backend deployment was requested or performed.
+- Both are authorized test resources despite provider labels. Database checks targeted only Supabase dev `vevfiwophiawyawmajeq`. Later documentation commits are separate from the deployed revisions.
 
-The dev member-feed and logo lifecycle migrations are applied. Backend commit `e2dac9f` implements database-coordinated logo claims and reference guards, retained-version and pending-upload protection, retryable Storage API deletion, and durable tombstones. The pre-apply dry run proposed only the logo migration; its history row and privileges were verified. No additional migration is known pending, although no post-apply dry run was run. A protected pre-migration dev export was restore-tested locally and does not include Storage bytes.
+## Current QA status
 
-Final local backend verification: type-check passed, 324 tests passed and 2 opt-in live suites were skipped. Eight database files passed (243 planned assertions); a separate two-transaction concurrency regression passed. Hosted logo upload, replacement, preview and removal succeeded; a separate unreferenced object was deleted by the live worker, a retained-version object was protected, and cross-organization logo read and removal returned 403. Signed-upload expiry, eventual cleanup of two images and scanning remain unverified. A queried Render warning/error log window was empty; this is not proof that no errors occurred.
+- Milestone 5 remains open. The frontend report `docs/hosted-qa-2026-12-31.md` contains the matrix, measurements and evidence.
+- Natural expiry passed on January 1. After the original access cookie expired at 07:52:52 UTC, the first identity request restored the same active retailer owner. The member feed and own profile remained accessible. Both other organizations and admin users returned 403. All six role sessions signed out successfully.
+- A separate repeat session expired at 08:55:35 UTC. The exact observation time was missed. At 09:18 only the refresh cookie remained. The first protected check at 09:19 restored the identical user and permissions. Logout and subsequent denial passed. This adds to the earlier result.
+- The deployed admin denial screen passed at 320, 375, 768, 1280 and 1440px. The ordinary member reached `/unauthorized` from `/admin/users`. The admin API returned 403.
+- Default pagination passed with 41 isolated synthetic results. The SQL and service returned 20, 20 and 1. The deployed UI consumed those responses at 320px ascending and 1440px descending with the normal limit of 20 and correct cursors. Live dev had only six visible profiles, so its multi-page test used a reduced limit of 2. See the QA report for the distinction.
+- Hosted logo cleanup passed. Do not repeat deletion. The 12 older uploads are outside this QA scope. Email receipt and link workflows remain BLOCKED. Additional profile review, write restrictions and browser coverage remain open.
+- Local mobile and desktop regression tests reproduced a fresh-profile bug. Selecting the already active fallback business clears the loaded private email. The suite also needs a session fixture and updated report-button and saving-state selectors. Diagnostic edits were temporary. See the frontend matrix for exact counts.
 
-The natural-expiry Playwright session remains in tab 1, isolated context `qa-expiry-observe`, with original access-cookie expiry **2026-12-31 13:08:14 UTC** (18:38:14 India time). If that exact context survives, check it only after expiry and verify refreshed identity and permissions. Otherwise start a new observation and mark the earlier attempt NOT TESTED. Prior deliberate cookie removal and invalid-refresh tests are separate and do not prove natural expiry. Do not change shared expiry settings.
+## Frontend checks and follow-up
 
-## Fixture cleanup and handoff
-
-The tracked synthetic logo organization is `da71cc01-1111-4111-8111-000000000001`; its profile is `da71cc03-1111-4111-8111-000000000003`. Two actual signed-upload fixtures remain protected until 14:46:15 and 14:46:57 UTC on 2026-12-31. One is referenced by a retained synthetic version, the other is unreferenced. After expiry, verify retained-version preservation and unreferenced cleanup, then remove only the test-owned version and fixture records and verify Storage cleanup. A second direct-upload synthetic object was awaiting its cleanup retry at 12:55:40 UTC. The backend handoff records the exact IDs, object basenames, safe cleanup order and local disposable databases. Use Storage API for deletion; never delete Storage metadata directly. Do not report fixture cleanup complete until verified.
-
-Update the hosted QA matrix with observed results, real-email blockers and any remaining gaps. Preserve other existing business data and reusable fixtures.
+- The one-line `.auth-card h1` wrapping fix eliminated an 8px overflow measured at 320px. No CSS injection was used for the deployed retest. The earlier temporary browser check was separate.
+- Frontend integration passed 123 tests and build-info passed three. npm 11.19.0 rejected the clean install because the lockfile lacks two transitive entries. In a temporary copy with dependencies resolved separately, type checking passed and lint reported 10 warnings and zero errors. The committed lockfile is unchanged.
+- Community's signed-out sample feed carries stale copy about the backend contract. Verify the remaining authenticated flows without contacting real accounts or sending email.
+- The backend handoff contains the four retired logo paths and local recovery details. No malware scanner or verdict gate was found in the reviewed upload flow. Format validation alone does not show malware detection.
+- Local teardown of `bridge_logo_qa_20261231` and `bridge_logo_restore_20261231` remains BLOCKED. The expected local engine and port 54322 could not be found. No databases were deleted.
